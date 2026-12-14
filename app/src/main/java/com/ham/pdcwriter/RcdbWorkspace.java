@@ -40,6 +40,8 @@ public final class RcdbWorkspace {
     private RcdbFile scanLists;
     private RcdbFile presetChannels;
     private byte[] config;
+    private byte[] hardwareTable;
+    private byte[] uiTable;
     private boolean loaded;
     private long loadedAt;
     private final Set<String> edits = new LinkedHashSet<>();
@@ -89,13 +91,15 @@ public final class RcdbWorkspace {
         RcdbFile nextScanLists=readRequired(tempDmr,new String[]{"DMR_C_ScanList","QEU_C_ScanList"},SCAN_LIST_RECORD);
         RcdbFile nextPresetChannels=readOptional(tempDmr,new String[]{"DMR_C_PresetChannel","QEU_C_PresetChannel"},8);
         byte[] nextConfig=readRawOptional(tempDmr,new String[]{"DMR_C_Config","QEU_C_Config"});
+        byte[] nextHardware=readRawOptional(tempDmr,new String[]{"Comm_Hardware"});
+        byte[] nextUi=readRawOptional(tempDmr,new String[]{"Comm_UI"});
 
         deleteTree(root);
         if(!temp.renameTo(root)){
             copyTree(temp,root);
             deleteTree(temp);
         }
-        digital=nextDigital; analog=nextAnalog; zones=nextZones; zoneAliases=nextAliases; contacts=nextContacts; scanConfigs=nextScanConfigs; scanLists=nextScanLists; presetChannels=nextPresetChannels; config=nextConfig;
+        digital=nextDigital; analog=nextAnalog; zones=nextZones; zoneAliases=nextAliases; contacts=nextContacts; scanConfigs=nextScanConfigs; scanLists=nextScanLists; presetChannels=nextPresetChannels; config=nextConfig; hardwareTable=nextHardware; uiTable=nextUi;
         loaded=true; loadedAt=System.currentTimeMillis(); edits.clear();
         digital.write(new File(dmr,"DMR_C_DChannel"));
         analog.write(new File(dmr,"DMR_C_AChannel"));
@@ -154,6 +158,34 @@ public final class RcdbWorkspace {
         RcdbChecksum.refresh(config);
         FileOutputStream out=new FileOutputStream(new File(dmr,"DMR_C_Config"));
         try{out.write(config);}finally{out.close();}
+    }
+    public synchronized ProgramKeyConfig.Snapshot readProgramKeys()throws Exception{
+        ensureLoaded();
+        if(hardwareTable==null||uiTable==null)throw new Exception("当前工作区缺少可编程按键配置表");
+        byte[] hardwareBlock=RcdbBlocks.blockData(hardwareTable,ProgramKeyConfig.HARDWARE_BLOCK);
+        byte[] uiBlock=RcdbBlocks.blockData(uiTable,ProgramKeyConfig.UI_BLOCK);
+        if(hardwareBlock.length!=ProgramKeyConfig.HARDWARE_BLOCK_SIZE)throw new Exception("可编程按键块尺寸不受支持: "+hardwareBlock.length);
+        if(uiBlock.length!=ProgramKeyConfig.UI_BLOCK_SIZE)throw new Exception("同步锁定块尺寸不受支持: "+uiBlock.length);
+        return ProgramKeyConfig.read(hardwareBlock,uiBlock);
+    }
+    public synchronized void saveProgramKeys(int[] functions,int longPressDuration,int sk1LongPressDuration,boolean[] locks)throws Exception{
+        ensureLoaded();
+        if(hardwareTable==null||uiTable==null)throw new Exception("当前工作区缺少可编程按键配置表");
+        byte[] nextHardware=hardwareTable.clone();
+        byte[] nextUi=uiTable.clone();
+        byte[] hardwareBlock=RcdbBlocks.blockData(nextHardware,ProgramKeyConfig.HARDWARE_BLOCK);
+        byte[] uiBlock=RcdbBlocks.blockData(nextUi,ProgramKeyConfig.UI_BLOCK);
+        if(hardwareBlock.length!=ProgramKeyConfig.HARDWARE_BLOCK_SIZE)throw new Exception("可编程按键块尺寸不受支持: "+hardwareBlock.length);
+        if(uiBlock.length!=ProgramKeyConfig.UI_BLOCK_SIZE)throw new Exception("同步锁定块尺寸不受支持: "+uiBlock.length);
+        ProgramKeyConfig.write(hardwareBlock,uiBlock,functions,longPressDuration,sk1LongPressDuration,locks);
+        RcdbBlocks.putBlockData(nextHardware,ProgramKeyConfig.HARDWARE_BLOCK,hardwareBlock);
+        RcdbBlocks.putBlockData(nextUi,ProgramKeyConfig.UI_BLOCK,uiBlock);
+        RcdbBlocks.finish(nextHardware);
+        RcdbBlocks.finish(nextUi);
+        writeBytes(new File(dmr,"Comm_Hardware"),nextHardware);
+        writeBytes(new File(dmr,"Comm_UI"),nextUi);
+        hardwareTable=nextHardware; uiTable=nextUi;
+        edits.add("PROGRAM_KEYS");
     }
     public synchronized void addExistingChannelToZone(int zoneIndex,int type,int channelIndex) throws Exception {
         ensureLoaded();addZoneMember(zoneIndex,channelIndex,type);edits.add("ZONE");
@@ -255,6 +287,10 @@ public final class RcdbWorkspace {
     }
     private static void putU16(byte[] data,int offset,int value){
         data[offset]=(byte)value;data[offset+1]=(byte)(value>>>8);
+    }
+    private static void writeBytes(File file,byte[] data)throws Exception{
+        FileOutputStream out=new FileOutputStream(file);
+        try{out.write(data);}finally{out.close();}
     }
     private static void copyTree(File src,File dst) throws Exception {
         if(!dst.mkdirs()&&!dst.isDirectory())throw new Exception("无法创建目录: "+dst);

@@ -19,6 +19,8 @@
         <activity android:name=".AnalogAdvancedActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".ContactsManagerActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".ScanGroupActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".MoreActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".ProgramKeysActivity" android:exported="false" android:screenOrientation="portrait" />
         <provider android:name=".ApkProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true" />
     </application>
 </manifest>

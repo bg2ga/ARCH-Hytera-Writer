@@ -1,0 +1,2 @@
+57c1e2e930b1d63dbfc04d271779164b96bdbf8daa66e66c9fad56a5b03ff6b0  ARCH-Hytera-Assistant-9.2.0-PDC760.apk
+a31446d6348f7034c922bc3006b68990b8152aa66a7931762333a4cd2a93c0c1  ARCH-Hytera-Assistant-9.2.0-PDC760-aligned.apk
