@@ -1,15 +1,16 @@
 # ARCH Hytera Writer
 
-海能达 PDC760 Android 写频助手公开源码，当前版本 `9.1.4-PDC760`。
+海能达 PDC760 Android 写频助手公开源码，当前版本 `9.1.5-PDC760`。
 
 ## 功能
 
-- 读取和写入 PDC760 信道、联系人、接收组、扫描列表等配置。
+- 读取和写入 PDC760 区域、信道、联系人、接收组、扫描列表等配置。
+- 支持新增区域和安全删除区域，删除区域不会删除其中的信道。
 - 支持模拟信道完整参数、数字信道常用参数和整机 RCDB 备份/恢复。
 - 写入前自动创建整机备份，写入完成后提示重启设备加载新配置。
 - 支持在线升级和 Android 安全存储。
 - 应用包名：`com.ham.pdcwriter.pdc760`
-- versionCode：`58`
+- versionCode：`59`
 - 最低 Android：API 21
 
 ## 构建
@@ -27,8 +28,8 @@ gradle --no-daemon clean assembleRelease
 
 ## 发布包
 
-- `releases/9.1.4/ARCH-Hytera-Assistant-9.1.4-PDC760.apk`
-- `releases/9.1.4/ARCH-Hytera-Assistant-9.1.4-PDC760-aligned.apk`
+- `releases/9.1.5/ARCH-Hytera-Assistant-9.1.5-PDC760.apk`
+- `releases/9.1.5/ARCH-Hytera-Assistant-9.1.5-PDC760-aligned.apk`
 
 ## 安全边界
 

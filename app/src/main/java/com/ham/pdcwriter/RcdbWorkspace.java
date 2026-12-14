@@ -38,6 +38,8 @@ public final class RcdbWorkspace {
     private RcdbFile contacts;
     private RcdbFile scanConfigs;
     private RcdbFile scanLists;
+    private RcdbFile presetChannels;
+    private byte[] config;
     private boolean loaded;
     private long loadedAt;
     private final Set<String> edits = new LinkedHashSet<>();
@@ -85,13 +87,15 @@ public final class RcdbWorkspace {
         RcdbFile nextContacts=readRequired(tempDmr,new String[]{"DMR_C_DContact","QEU_C_DContact"},CONTACT_RECORD);
         RcdbFile nextScanConfigs=readRequired(tempDmr,new String[]{"DMR_C_ScanConfig","QEU_C_ScanConfig"},SCAN_CONFIG_RECORD);
         RcdbFile nextScanLists=readRequired(tempDmr,new String[]{"DMR_C_ScanList","QEU_C_ScanList"},SCAN_LIST_RECORD);
+        RcdbFile nextPresetChannels=readOptional(tempDmr,new String[]{"DMR_C_PresetChannel","QEU_C_PresetChannel"},8);
+        byte[] nextConfig=readRawOptional(tempDmr,new String[]{"DMR_C_Config","QEU_C_Config"});
 
         deleteTree(root);
         if(!temp.renameTo(root)){
             copyTree(temp,root);
             deleteTree(temp);
         }
-        digital=nextDigital; analog=nextAnalog; zones=nextZones; zoneAliases=nextAliases; contacts=nextContacts; scanConfigs=nextScanConfigs; scanLists=nextScanLists;
+        digital=nextDigital; analog=nextAnalog; zones=nextZones; zoneAliases=nextAliases; contacts=nextContacts; scanConfigs=nextScanConfigs; scanLists=nextScanLists; presetChannels=nextPresetChannels; config=nextConfig;
         loaded=true; loadedAt=System.currentTimeMillis(); edits.clear();
         digital.write(new File(dmr,"DMR_C_DChannel"));
         analog.write(new File(dmr,"DMR_C_AChannel"));
@@ -112,6 +116,44 @@ public final class RcdbWorkspace {
         byte[] zr=zones.count()>0?zones.record(zones.count()-1):new byte[ZONE_RECORD];byte[] ar=zoneAliases.count()>0?zoneAliases.record(zoneAliases.count()-1):new byte[ZONE_ALIAS_RECORD];
         zones.appendRecord(zr);zoneAliases.appendRecord(ar);int index=zones.count()-1;zones.setBits(index,0,0,16,index);zones.setBits(index,4,0,16,0);zoneAliases.setAlias(index,ChineseText.toDevice(name.trim()));
         zones.write(new File(dmr,"DMR_C_Zone"));zoneAliases.write(new File(dmr,"DMR_C_ZoneAlias"));edits.add("ZONE");return index;
+    }
+    public synchronized void deleteZone(int zoneIndex) throws Exception {
+        ensureLoaded();
+        if(zoneIndex<0||zoneIndex>=zones.count())throw new Exception("区域索引无效");
+        if(zones.count()<=1)throw new Exception("至少需要保留一个区域");
+        if(zoneAliases.count()!=zones.count())throw new Exception("区域与区域名称数量不一致，已停止删除");
+        if(presetChannels==null||config==null)throw new Exception("缺少预设信道或区域配置表，已停止删除");
+        remapZoneReferences(zoneIndex);
+        zones.removeRecord(zoneIndex);
+        zoneAliases.removeRecord(zoneIndex);
+        for(int i=zoneIndex;i<zones.count();i++)zones.setBits(i,0,0,16,i);
+        zones.write(new File(dmr,"DMR_C_Zone"));
+        zoneAliases.write(new File(dmr,"DMR_C_ZoneAlias"));
+        presetChannels.write(new File(dmr,"DMR_C_PresetChannel"));
+        writeConfig();
+        edits.add("DELETE:ZONE:"+zoneIndex);
+    }
+    private void remapZoneReferences(int removedZone)throws Exception{
+        for(int i=0;i<presetChannels.count();i++){
+            int zone=presetChannels.getBits(i,0,0,16);
+            if(zone==removedZone){
+                presetChannels.setBits(i,0,0,16,65535);
+                presetChannels.setBits(i,2,0,16,65535);
+            }else if(zone!=65535&&zone>removedZone){
+                presetChannels.setBits(i,0,0,16,zone-1);
+            }
+        }
+        if(config.length<238)throw new Exception("整机区域配置表长度异常，已停止删除");
+        int currentZone=getU16(config,234);
+        if(currentZone==removedZone)putU16(config,234,0);
+        else if(currentZone!=65535&&currentZone>removedZone)putU16(config,234,currentZone-1);
+        putU16(config,236,0);
+        for(int i=16;i<20;i++)config[i]=0;
+    }
+    private void writeConfig()throws Exception{
+        RcdbChecksum.refresh(config);
+        FileOutputStream out=new FileOutputStream(new File(dmr,"DMR_C_Config"));
+        try{out.write(config);}finally{out.close();}
     }
     public synchronized void addExistingChannelToZone(int zoneIndex,int type,int channelIndex) throws Exception {
         ensureLoaded();addZoneMember(zoneIndex,channelIndex,type);edits.add("ZONE");
@@ -199,6 +241,20 @@ public final class RcdbWorkspace {
     private static RcdbFile readRequired(File dir,String[] names,int recordSize) throws Exception {
         for(String name:names){File f=new File(dir,name);if(f.isFile())return RcdbFile.read(f,recordSize);}
         throw new Exception("工作区缺少 RCDB 表: "+names[0]);
+    }
+    private static RcdbFile readOptional(File dir,String[] names,int recordSize) throws Exception {
+        for(String name:names){File f=new File(dir,name);if(f.isFile())return RcdbFile.read(f,recordSize);}
+        return null;
+    }
+    private static byte[] readRawOptional(File dir,String[] names) throws Exception {
+        for(String name:names){File f=new File(dir,name);if(f.isFile())return RcdbFile.readAll(f);}
+        return null;
+    }
+    private static int getU16(byte[] data,int offset){
+        return (data[offset]&255)|((data[offset+1]&255)<<8);
+    }
+    private static void putU16(byte[] data,int offset,int value){
+        data[offset]=(byte)value;data[offset+1]=(byte)(value>>>8);
     }
     private static void copyTree(File src,File dst) throws Exception {
         if(!dst.mkdirs()&&!dst.isDirectory())throw new Exception("无法创建目录: "+dst);

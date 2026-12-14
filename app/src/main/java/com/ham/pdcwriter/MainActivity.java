@@ -278,8 +278,20 @@ public class MainActivity extends Activity implements CodeplugClient.Listener {
     }
     private void showAreaManager(){
         if(!workspace.isLoaded()||selectedZone<0||selectedZone>=zones.size()){status.setVisibility(View.VISIBLE);status.setText("请先完成设备读取。");return;}
-        String[] items={"新增信道加入当前区域","添加已有信道到当前区域"};
-        new AlertDialog.Builder(this).setTitle(workspace.zoneAlias(selectedZone)).setItems(items,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int which){if(which==0)showAddChannel();else addExistingChannels();}}).setNegativeButton("关闭",null).show();
+        String[] items={"新增信道加入当前区域","添加已有信道到当前区域","删除当前区域"};
+        new AlertDialog.Builder(this).setTitle(workspace.zoneAlias(selectedZone)).setItems(items,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int which){if(which==0)showAddChannel();else if(which==1)addExistingChannels();else confirmDeleteZone(selectedZone);}}).setNegativeButton("关闭",null).show();
+    }
+    private void confirmDeleteZone(final int zoneIndex){
+        if(zoneIndex<0||zoneIndex>=zones.size())return;
+        if(zones.size()<=1){status.setVisibility(View.VISIBLE);status.setText("至少需要保留一个区域。");return;}
+        final String alias=workspace.zoneAlias(zoneIndex);
+        new AlertDialog.Builder(this).setTitle("删除区域")
+            .setMessage("删除“"+alias+"”？\n\n区域中的信道不会被删除，仍保留在信道库中。相关预设和当前区域引用会自动修正，最终仍需统一写入设备。")
+            .setPositiveButton("删除",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){deleteZone(zoneIndex);}})
+            .setNegativeButton("取消",null).show();
+    }
+    private void deleteZone(final int zoneIndex){
+        new Thread(new Runnable(){public void run(){try{workspace.deleteZone(zoneIndex);runOnUiThread(new Runnable(){public void run(){try{int next=Math.min(zoneIndex,Math.max(0,workspace.zoneCount()-1));selectedZone=next;rebuildZones();updateWorkspaceCard();status.setVisibility(View.VISIBLE);status.setText("区域已删除，信道仍保留；尚未写入设备");}catch(Throwable t){status.setVisibility(View.VISIBLE);status.setText("刷新区域失败："+shortError(t));}}});}catch(final Throwable e){runOnUiThread(new Runnable(){public void run(){status.setVisibility(View.VISIBLE);status.setText("删除区域失败："+shortError(e));}});}}},"delete-zone").start();
     }
     private void addExistingChannels(){
         try{RcdbFile d=workspace.digitalTable(),a=workspace.analogTable();List<RcdbChannel> all=new ArrayList<>();List<String> names=new ArrayList<>();for(int i=0;i<d.count();i++){all.add(RcdbChannel.fromTable(d,i,true));names.add("数字 | "+d.alias(i)+" ["+i+"]");}for(int i=0;i<a.count();i++){all.add(RcdbChannel.fromTable(a,i,false));names.add("模拟 | "+a.alias(i)+" ["+i+"]");}

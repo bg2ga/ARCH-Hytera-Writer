@@ -8,8 +8,8 @@ android {
         applicationId = "com.ham.pdcwriter.pdc760"
         minSdk = 21
         targetSdk = 27
-        versionCode = 58
-        versionName = "9.1.4-PDC760"
+        versionCode = 59
+        versionName = "9.1.5-PDC760"
     }
     buildTypes {
         release {
